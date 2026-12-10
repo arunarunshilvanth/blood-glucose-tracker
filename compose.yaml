@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: sweety-postgres
+    environment:
+      POSTGRES_USER: sweety_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: sweety_db
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - sweety_data:/var/lib/postgresql/data
+
+volumes:
+  sweety_data:

@@ -1,15 +1,28 @@
-const express = require('express');
-const cors = require('cors');
+const express = require("express");
+const cookieParser = require("cookie-parser");
+const cors = require("cors");
+
+const authRoutes = require("./routes/auth.routes");
+
+// NEW: Import readings routes
+const readingsRoutes = require("./routes/readings.routes");
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+// CORS configuration
+app.use(cors({
+  origin: "http://localhost:5173",
+  credentials: true
+}));
 
-app.get('/api/health', (req, res) => {
-    res.status(200).json({
-        message: 'Sweety API is running'
-    });
-});
+// Global middleware
+app.use(express.json());
+app.use(cookieParser());
+
+// Authentication routes
+app.use("/api/auth", authRoutes);
+
+// NEW: Register readings routes
+app.use("/api/readings", readingsRoutes);
 
 module.exports = app;

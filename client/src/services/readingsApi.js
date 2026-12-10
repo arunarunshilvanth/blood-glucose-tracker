@@ -1,0 +1,45 @@
+const API_URL = "http://localhost:5000/api/readings";
+
+const request = async (endpoint = "", options = {}) => {
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || "Request failed");
+  }
+
+  return data;
+};
+
+// CREATE
+export const createReading = (readingData) =>
+  request("", {
+    method: "POST",
+    body: JSON.stringify(readingData),
+  });
+
+// READ
+export const getReadings = () =>
+  request("", {
+    method: "GET",
+  });
+
+// UPDATE
+export const updateReading = (id, readingData) =>
+  request(`/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(readingData),
+  });
+
+// DELETE
+export const deleteReading = (id) =>
+  request(`/${id}`, {
+    method: "DELETE",
+  });
