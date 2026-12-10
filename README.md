@@ -328,7 +328,7 @@ Together with the four permitted slots, this enforces a maximum of four readings
 
 ## Automated Testing
 
-The application has 53 passing automated tests from the local development test run.
+The application has 55 passing automated tests from the local development test run.
 
 ### Backend Integration Tests
 
@@ -377,7 +377,8 @@ These tests verify report calculations, date boundaries, leap years, empty datas
 | --------------------- | -----: | -----: |
 | Backend integration   |     36 |      0 |
 | Frontend report logic |     17 |      0 |
-| **Total**             | **53** |  **0** |
+| Browser end-to-end | 2 | 0 |
+| **Total** | **55** | **0** |
 
 Frontend logic tests do not replace browser-based end-to-end testing.
 
@@ -389,3 +390,44 @@ From the client directory:
 npm run lint
 npm
 ```
+
+
+## Browser End-to-End Testing
+
+Playwright verifies authentication, reports, validation,
+CRUD operations, persistence and protected routes.
+
+Start PostgreSQL, the backend and frontend before testing.
+
+From the client directory:
+
+```powershell
+npx playwright install chromium
+npx playwright test e2e/sweety.spec.js --headed --workers=1 --reporter=list
+```
+
+Results: 2 browser scenarios passed.
+
+The tests use the December 11, 2026 demo dataset.
+Adjust dates and expected values for a different seed dataset.
+
+## Application Screenshots
+
+### Daily Report
+![Daily Report](client/screenshots/01-daily-report.png)
+
+### Month-to-Date Report
+![MTD Report](client/screenshots/02-month-to-date-report.png)
+
+### Previous Month Report
+![Monthly Report](client/screenshots/03-previous-month-report.png)
+
+### Empty Report
+![Empty Report](client/screenshots/04-empty-report.png)
+
+### Validation Error
+![Validation Error](client/screenshots/05-validation-error.png)
+
+### Edit Reading
+![Edit Reading](client/screenshots/06-edit-reading.png)
+

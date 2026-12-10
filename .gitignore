@@ -1,3 +1,4 @@
+
 # Dependencies
 node_modules/
 
@@ -12,6 +13,11 @@ dist-ssr/
 
 # Test coverage
 coverage/
+
+# Playwright generated reports
+test-results/
+playwright-report/
+playwright/.cache/
 
 # Logs
 *.log
