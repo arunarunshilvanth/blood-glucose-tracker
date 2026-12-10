@@ -1,5 +1,15 @@
 import { History, Pencil, Trash2, ClipboardList } from "lucide-react";
 
+// NEW: Format calendar dates without timezone shifts
+function formatReadingDate(date) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function ReadingsTable({ readings, onEdit, onDelete }) {
   return (
     <div>
@@ -28,7 +38,7 @@ function ReadingsTable({ readings, onEdit, onDelete }) {
           <p className="font-medium">No readings found</p>
 
           <p className="text-sm text-center">
-            Add a reading or select another date range.
+            Add a reading or select another date.
           </p>
         </div>
       ) : (
@@ -39,13 +49,14 @@ function ReadingsTable({ readings, onEdit, onDelete }) {
               <tr>
                 <th className="px-4 py-4 font-medium">S.No</th>
 
-                <th className="px-4 py-4 font-medium">Glucose Value</th>
+                {/* NEW: Fixed measurement unit */}
+                <th className="px-4 py-4 font-medium">Glucose (mg/dL)</th>
 
-                <th className="px-4 py-4 font-medium">Unit</th>
+                {/* NEW: Reading date */}
+                <th className="px-4 py-4 font-medium">Date</th>
 
-                <th className="px-4 py-4 font-medium">
-                  Measurement Date and Time
-                </th>
+                {/* NEW: Measurement slot */}
+                <th className="px-4 py-4 font-medium">Measurement Slot</th>
 
                 <th className="px-4 py-4 font-medium">Actions</th>
               </tr>
@@ -63,14 +74,16 @@ function ReadingsTable({ readings, onEdit, onDelete }) {
                     {reading.glucose_value}
                   </td>
 
-                  <td className="px-4 py-4">
-                    <span className="bg-slate-100 text-slate-600 px-3 py-1 rounded-full text-xs font-medium">
-                      {reading.unit}
-                    </span>
+                  {/* NEW: Display reading date */}
+                  <td className="px-4 py-4 text-app-muted">
+                    {formatReadingDate(reading.reading_date)}
                   </td>
 
-                  <td className="px-4 py-4 text-app-muted">
-                    {new Date(reading.measured_at).toLocaleString("en-IN")}
+                  {/* NEW: Display measurement slot */}
+                  <td className="px-4 py-4">
+                    <span className="bg-teal-50 text-teal-700 px-3 py-1 rounded-full text-xs font-medium">
+                      {reading.slot}
+                    </span>
                   </td>
 
                   <td className="px-4 py-4">

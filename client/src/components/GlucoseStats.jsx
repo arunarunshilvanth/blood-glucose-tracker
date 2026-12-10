@@ -1,6 +1,5 @@
 import {
   Activity,
-  Droplets,
   TrendingUp,
   ArrowUpRight,
   ArrowDownRight,
@@ -19,14 +18,9 @@ function GlucoseStats({ readings }) {
       icon: Activity,
     },
     {
-      title: "Latest Reading",
-      value: stats.latest,
-      unit: "mg/dL",
-      icon: Droplets,
-    },
-    {
       title: "Average Glucose",
-      value: stats.average,
+      // NEW: Always display one decimal place
+      value: stats.average === null ? null : stats.average.toFixed(1),
       unit: "mg/dL",
       icon: TrendingUp,
     },
@@ -47,10 +41,21 @@ function GlucoseStats({ readings }) {
   return (
     <section>
       <h2 className="text-lg font-semibold text-app-text mb-4">
-        Glucose Overview
+        Glucose Report Summary
       </h2>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      {/* NEW: Friendly empty state */}
+      {readings.length === 0 && (
+        <div
+          role="status"
+          className="bg-teal-50 text-teal-700 rounded-xl p-4 mb-4 text-sm"
+        >
+          No readings found for this report period. Add a reading or select
+          another date.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map((card) => {
           const Icon = card.icon;
 

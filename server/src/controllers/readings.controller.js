@@ -1,49 +1,130 @@
+
 const pool = require("../config/db");
+
+// Allowed measurement slots
+const VALID_SLOTS = [
+  "Morning (fasting)",
+  "After breakfast",
+  "After lunch",
+  "After dinner",
+];
+
+// Get today's date in Indian Standard Time
+const getToday = () => {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+};
+
+// Validate reading data
+const validateReading = (body) => {
+  const { glucose_value, reading_date, slot } = body || {};
+
+  // Value is required
+  if (
+    glucose_value === undefined ||
+    glucose_value === null ||
+    glucose_value === ""
+  ) {
+    return "Please enter a glucose value.";
+  }
+
+  // Whole number between 40 and 600
+  if (
+    !Number.isInteger(glucose_value) ||
+    glucose_value < 40 ||
+    glucose_value > 600
+  ) {
+    return "Value must be a whole number between 40 and 600 mg/dL.";
+  }
+
+  // Validate date format
+  if (
+    typeof reading_date !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(reading_date)
+  ) {
+    return "Please select a valid date.";
+  }
+
+  // Reject invalid calendar dates
+  const parsedDate = new Date(`${reading_date}T00:00:00Z`);
+
+  if (
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== reading_date ||
+    reading_date.startsWith("0000")
+  ) {
+    return "Please select a valid date.";
+  }
+
+  // Reject future dates
+  if (reading_date > getToday()) {
+    return "Date cannot be in the future.";
+  }
+
+  // Validate measurement slot
+  if (!VALID_SLOTS.includes(slot)) {
+    return "Please select a valid measurement slot.";
+  }
+
+  return null;
+};
+
+// Validate reading ID
+const isValidId = (id) => {
+  return (
+    /^\d+$/.test(id) &&
+    Number(id) >= 1 &&
+    Number(id) <= 2147483647
+  );
+};
+
+// Handle database errors
+const handleReadingError = (error, res, slot) => {
+  // PostgreSQL unique constraint violation
+  if (
+    error.code === "23505" &&
+    error.constraint === "unique_daily_slot"
+  ) {
+    return res.status(409).json({
+      message: `You already have a ${slot} reading for this date.`,
+    });
+  }
+
+  console.error("Reading error:", error);
+
+  return res.status(500).json({
+    message: "Internal server error",
+  });
+};
+
 
 // CREATE READING
 const createReading = async (req, res) => {
   try {
-    const { glucose_value, unit, measured_at } = req.body;
+    const validationError = validateReading(req.body);
 
+    if (validationError) {
+      return res.status(400).json({
+        message: validationError,
+      });
+    }
+
+    const { glucose_value, reading_date, slot } = req.body;
     const userId = req.user.userId;
 
-    // Validate glucose value
-    if (
-      typeof glucose_value !== "number" ||
-      !Number.isFinite(glucose_value) ||
-      glucose_value < 0.01 ||
-      glucose_value > 9999.99
-    ) {
-      return res.status(400).json({
-        message: "Invalid glucose value",
-      });
-    }
-
-    // Validate measurement unit
-    if (!["mg/dL", "mmol/L"].includes(unit)) {
-      return res.status(400).json({
-        message: "Invalid measurement unit",
-      });
-    }
-
-    // Validate measurement date
-    if (
-      typeof measured_at !== "string" ||
-      !measured_at ||
-      Number.isNaN(Date.parse(measured_at))
-    ) {
-      return res.status(400).json({
-        message: "Invalid measurement date",
-      });
-    }
-
-    // Insert reading into PostgreSQL
+    // Insert reading for the logged-in user
     const result = await pool.query(
       `INSERT INTO readings
-       (user_id, glucose_value, unit, measured_at)
+       (user_id, glucose_value, reading_date, slot)
        VALUES ($1, $2, $3, $4)
-       RETURNING *`,
-      [userId, glucose_value, unit, measured_at]
+       RETURNING id, user_id, glucose_value,
+                 reading_date::text AS reading_date,
+                 slot, created_at`,
+      [userId, glucose_value, reading_date, slot]
     );
 
     return res.status(201).json({
@@ -52,11 +133,7 @@ const createReading = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Create reading error:", error);
-
-    return res.status(500).json({
-      message: "Internal server error",
-    });
+    return handleReadingError(error, res, req.body?.slot);
   }
 };
 
@@ -68,9 +145,18 @@ const getReadings = async (req, res) => {
 
     // Retrieve only the logged-in user's readings
     const result = await pool.query(
-      `SELECT * FROM readings
+      `SELECT id, user_id, glucose_value,
+              reading_date::text AS reading_date,
+              slot, created_at
+       FROM readings
        WHERE user_id = $1
-       ORDER BY measured_at DESC`,
+       ORDER BY reading_date DESC,
+         CASE slot
+           WHEN 'Morning (fasting)' THEN 1
+           WHEN 'After breakfast' THEN 2
+           WHEN 'After lunch' THEN 3
+           WHEN 'After dinner' THEN 4
+         END`,
       [userId]
     );
 
@@ -79,11 +165,7 @@ const getReadings = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Get readings error:", error);
-
-    return res.status(500).json({
-      message: "Internal server error",
-    });
+    return handleReadingError(error, res);
   }
 };
 
@@ -92,63 +174,37 @@ const getReadings = async (req, res) => {
 const updateReading = async (req, res) => {
   try {
     const { id } = req.params;
-    const { glucose_value, unit, measured_at } = req.body;
 
-    const userId = req.user.userId;
-
-    // Validate reading ID
-    if (
-      !/^\d+$/.test(id) ||
-      Number(id) < 1 ||
-      Number(id) > 2147483647
-    ) {
+    if (!isValidId(id)) {
       return res.status(400).json({
         message: "Invalid reading ID",
       });
     }
 
-    // Validate glucose value
-    if (
-      typeof glucose_value !== "number" ||
-      !Number.isFinite(glucose_value) ||
-      glucose_value < 0.01 ||
-      glucose_value > 9999.99
-    ) {
+    const validationError = validateReading(req.body);
+
+    if (validationError) {
       return res.status(400).json({
-        message: "Invalid glucose value",
+        message: validationError,
       });
     }
 
-    // Validate measurement unit
-    if (!["mg/dL", "mmol/L"].includes(unit)) {
-      return res.status(400).json({
-        message: "Invalid measurement unit",
-      });
-    }
-
-    // Validate measurement date
-    if (
-      typeof measured_at !== "string" ||
-      !measured_at ||
-      Number.isNaN(Date.parse(measured_at))
-    ) {
-      return res.status(400).json({
-        message: "Invalid measurement date",
-      });
-    }
+    const { glucose_value, reading_date, slot } = req.body;
+    const userId = req.user.userId;
 
     // Update only the logged-in user's reading
     const result = await pool.query(
       `UPDATE readings
        SET glucose_value = $1,
-           unit = $2,
-           measured_at = $3
+           reading_date = $2,
+           slot = $3
        WHERE id = $4 AND user_id = $5
-       RETURNING *`,
-      [glucose_value, unit, measured_at, id, userId]
+       RETURNING id, user_id, glucose_value,
+                 reading_date::text AS reading_date,
+                 slot, created_at`,
+      [glucose_value, reading_date, slot, id, userId]
     );
 
-    // Check whether the reading exists
     if (result.rowCount === 0) {
       return res.status(404).json({
         message: "Reading not found",
@@ -161,28 +217,18 @@ const updateReading = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Update reading error:", error);
-
-    return res.status(500).json({
-      message: "Internal server error",
-    });
+    return handleReadingError(error, res, req.body?.slot);
   }
 };
 
 
-// NEW CHANGE 1: DELETE READING
+// DELETE READING
 const deleteReading = async (req, res) => {
   try {
     const { id } = req.params;
-
     const userId = req.user.userId;
 
-    // Validate reading ID
-    if (
-      !/^\d+$/.test(id) ||
-      Number(id) < 1 ||
-      Number(id) > 2147483647
-    ) {
+    if (!isValidId(id)) {
       return res.status(400).json({
         message: "Invalid reading ID",
       });
@@ -196,7 +242,6 @@ const deleteReading = async (req, res) => {
       [id, userId]
     );
 
-    // Check whether the reading exists
     if (result.rowCount === 0) {
       return res.status(404).json({
         message: "Reading not found",
@@ -208,16 +253,11 @@ const deleteReading = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Delete reading error:", error);
-
-    return res.status(500).json({
-      message: "Internal server error",
-    });
+    return handleReadingError(error, res);
   }
 };
 
 
-// NEW CHANGE 2: Export all four functions
 module.exports = {
   createReading,
   getReadings,

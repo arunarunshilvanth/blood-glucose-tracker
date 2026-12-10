@@ -1,3 +1,4 @@
+
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
@@ -8,11 +9,24 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS readings (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
     user_id INTEGER NOT NULL REFERENCES users(id),
-    glucose_value NUMERIC(6,2) NOT NULL
-        CHECK (glucose_value > 0),
-    unit VARCHAR(10) NOT NULL
-        CHECK (unit IN ('mg/dL', 'mmol/L')),
-    measured_at TIMESTAMPTZ NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+
+    glucose_value INTEGER NOT NULL
+        CHECK (glucose_value BETWEEN 40 AND 600),
+
+    reading_date DATE NOT NULL,
+
+    slot VARCHAR(30) NOT NULL
+        CHECK (slot IN (
+            'Morning (fasting)',
+            'After breakfast',
+            'After lunch',
+            'After dinner'
+        )),
+
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    CONSTRAINT unique_daily_slot
+        UNIQUE (user_id, reading_date, slot)
 );

@@ -1,11 +1,28 @@
-export function normalizeGlucose(value, unit) {
-  const glucose = Number(value);
 
-  return unit === "mmol/L"
-    ? glucose * 18.0182
-    : glucose;
+// NEW: Measurement slot order
+const SLOT_ORDER = [
+  "Morning (fasting)",
+  "After breakfast",
+  "After lunch",
+  "After dinner",
+];
+
+// Get today's date in IST
+export function getToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 }
 
+// Fixed mg/dL measurement unit
+export function normalizeGlucose(value) {
+  return Number(value);
+}
+
+// Calculate report statistics
 export function calculateGlucoseStats(readings) {
   if (readings.length === 0) {
     return {
@@ -17,16 +34,22 @@ export function calculateGlucoseStats(readings) {
     };
   }
 
-  const sortedReadings = [...readings].sort(
-    (a, b) =>
-      new Date(b.measured_at) - new Date(a.measured_at)
-  );
+  const sortedReadings = [...readings].sort((a, b) => {
+    const dateComparison =
+      b.reading_date.localeCompare(a.reading_date);
+
+    if (dateComparison !== 0) {
+      return dateComparison;
+    }
+
+    return (
+      SLOT_ORDER.indexOf(b.slot) -
+      SLOT_ORDER.indexOf(a.slot)
+    );
+  });
 
   const values = sortedReadings.map((reading) =>
-    normalizeGlucose(
-      reading.glucose_value,
-      reading.unit
-    )
+    normalizeGlucose(reading.glucose_value)
   );
 
   const total = values.length;
@@ -38,29 +61,80 @@ export function calculateGlucoseStats(readings) {
 
   return {
     total,
-    latest: Number(values[0].toFixed(2)),
-    average: Number((sum / total).toFixed(2)),
-    highest: Number(Math.max(...values).toFixed(2)),
-    lowest: Number(Math.min(...values).toFixed(2)),
+    latest: values[0],
+    average: Number((sum / total).toFixed(1)),
+    highest: Math.max(...values),
+    lowest: Math.min(...values),
   };
 }
 
-// NEW: Filter readings by date range
-export function filterReadingsByDate(readings, range) {
-  if (range === "all") {
+// NEW: Calculate the date range for each report
+export function getReportDateRange(reportType, selectedDate) {
+  // Daily report
+  if (reportType === "daily") {
+    return {
+      startDate: selectedDate,
+      endDate: selectedDate,
+    };
+  }
+
+  // Month-to-date report
+  if (reportType === "mtd") {
+    return {
+      startDate: `${selectedDate.slice(0, 7)}-01`,
+      endDate: selectedDate,
+    };
+  }
+
+  // Monthly report: previous calendar month
+  if (reportType === "monthly") {
+    const firstDay = new Date(
+      `${selectedDate.slice(0, 7)}-01T00:00:00Z`
+    );
+
+    const previousMonthEnd = new Date(firstDay);
+
+    previousMonthEnd.setUTCDate(0);
+
+    const previousMonthStart = new Date(
+      previousMonthEnd
+    );
+
+    previousMonthStart.setUTCDate(1);
+
+    return {
+      startDate: previousMonthStart
+        .toISOString()
+        .slice(0, 10),
+
+      endDate: previousMonthEnd
+        .toISOString()
+        .slice(0, 10),
+    };
+  }
+
+  return null;
+}
+
+// NEW: Filter readings for the selected report
+export function filterReadingsByDate(
+  readings,
+  reportType,
+  selectedDate = getToday()
+) {
+  const range = getReportDateRange(
+    reportType,
+    selectedDate
+  );
+
+  if (!range) {
     return readings;
   }
 
-  const now = new Date();
-  const startDate = new Date(now);
-
-  startDate.setDate(
-    startDate.getDate() - Number(range)
-  );
-
   return readings.filter((reading) => {
-    const measuredAt = new Date(reading.measured_at);
-
-    return measuredAt >= startDate && measuredAt <= now;
+    return (
+      reading.reading_date >= range.startDate &&
+      reading.reading_date <= range.endDate
+    );
   });
 }

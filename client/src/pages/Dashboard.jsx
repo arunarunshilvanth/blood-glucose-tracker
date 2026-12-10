@@ -10,11 +10,10 @@ import GlucoseStats from "../components/GlucoseStats";
 import GlucoseChart from "../components/GlucoseChart";
 import DateRangeFilter from "../components/DateRangeFilter";
 
-// NEW: Reusable feedback components
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorMessage from "../components/ErrorMessage";
 
-import { filterReadingsByDate } from "../utils/glucoseAnalytics";
+import { filterReadingsByDate, getToday } from "../utils/glucoseAnalytics";
 
 import { getReadings, deleteReading } from "../services/readingsApi";
 
@@ -28,9 +27,17 @@ function Dashboard() {
   const [editingReading, setEditingReading] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const [selectedRange, setSelectedRange] = useState("all");
 
-  const filteredReadings = filterReadingsByDate(readings, selectedRange);
+  // NEW: Default report type and selected date
+  const [selectedRange, setSelectedRange] = useState("daily");
+  const [selectedDate, setSelectedDate] = useState(getToday);
+
+  // NEW: Filter readings according to report type and date
+  const filteredReadings = filterReadingsByDate(
+    readings,
+    selectedRange,
+    selectedDate,
+  );
 
   const fetchReadings = async () => {
     try {
@@ -38,6 +45,7 @@ function Dashboard() {
       setError("");
 
       const data = await getReadings();
+
       setReadings(data.readings);
     } catch (error) {
       setError(error.message);
@@ -145,24 +153,25 @@ function Dashboard() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         {/* Welcome section */}
-        <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-app-text">
-              Glucose Dashboard
-            </h2>
+        <section>
+          <h2 className="text-2xl sm:text-3xl font-bold text-app-text">
+            Glucose Dashboard
+          </h2>
 
-            <p className="text-app-muted mt-1">
-              Welcome, {user?.name}. Track and manage your blood sugar readings.
-            </p>
-          </div>
-
-          <DateRangeFilter
-            selectedRange={selectedRange}
-            onRangeChange={setSelectedRange}
-          />
+          <p className="text-app-muted mt-1">
+            Welcome, {user?.name}. Track and manage your blood sugar readings.
+          </p>
         </section>
 
-        {/* NEW: Centralised loading and error states */}
+        {/* NEW: Report selection */}
+        <DateRangeFilter
+          selectedRange={selectedRange}
+          onRangeChange={setSelectedRange}
+          selectedDate={selectedDate}
+          onDateChange={setSelectedDate}
+        />
+
+        {/* Loading and error states */}
         {loading && (
           <LoadingSpinner message="Loading your glucose readings..." />
         )}
@@ -171,10 +180,10 @@ function Dashboard() {
           <ErrorMessage message={error} onRetry={fetchReadings} />
         )}
 
-        {/* Statistics */}
+        {/* Report statistics */}
         {!loading && !error && <GlucoseStats readings={filteredReadings} />}
 
-        {/* Chart and form */}
+        {/* Chart and reading form */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 min-w-0 bg-white rounded-2xl border border-app-border p-4 sm:p-6 shadow-sm">
             {!loading && !error && <GlucoseChart readings={filteredReadings} />}
@@ -198,16 +207,46 @@ function Dashboard() {
           </div>
         </section>
 
-        {/* History section */}
+        {/* NEW: Daily report measurement details */}
+        {!loading && !error && selectedRange === "daily" && (
+          <section className="bg-white rounded-2xl border border-app-border p-4 sm:p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-app-text mb-4">
+              Daily Report Details
+            </h2>
+
+            {filteredReadings.length === 0 ? (
+              <p className="text-sm text-app-muted">
+                No measurements recorded for this date.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {filteredReadings.map((reading) => (
+                  <div
+                    key={reading.id}
+                    className="flex items-center justify-between gap-3 bg-slate-50 rounded-xl p-4"
+                  >
+                    <span className="text-sm font-medium">{reading.slot}</span>
+
+                    <span className="font-semibold text-primary-dark">
+                      {reading.glucose_value} mg/dL
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Complete reading history */}
         <section className="bg-white rounded-2xl border border-app-border p-4 sm:p-6 shadow-sm overflow-x-auto">
-          {/* NEW: Deletion feedback */}
           {deleting && <LoadingSpinner message="Deleting reading..." />}
 
           {deleteError && <ErrorMessage message={deleteError} />}
 
+          {/* NEW: Show all readings independently of report */}
           {!loading && !error && (
             <ReadingsTable
-              readings={filteredReadings}
+              readings={readings}
               onEdit={handleEdit}
               onDelete={handleDelete}
             />

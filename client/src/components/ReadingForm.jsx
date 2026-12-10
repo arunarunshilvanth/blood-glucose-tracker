@@ -10,22 +10,37 @@ import {
 
 import { createReading, updateReading } from "../services/readingsApi";
 
-function formatLocalDate(date) {
-  const localDate = new Date(date);
+// NEW: Four allowed measurement slots
+const VALID_SLOTS = [
+  "Morning (fasting)",
+  "After breakfast",
+  "After lunch",
+  "After dinner",
+];
 
-  localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset());
+// NEW: Get today's date in IST
+function getToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
 
-  return localDate.toISOString().slice(0, 16);
+// NEW: Default form values
+function getInitialFormData(editingReading) {
+  return {
+    glucose_value: editingReading?.glucose_value ?? "",
+    reading_date: editingReading?.reading_date ?? getToday(),
+    slot: editingReading?.slot ?? "",
+  };
 }
 
 function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
-  const [formData, setFormData] = useState({
-    glucose_value: editingReading?.glucose_value ?? "",
-    unit: editingReading?.unit ?? "mg/dL",
-    measured_at: editingReading
-      ? formatLocalDate(editingReading.measured_at)
-      : "",
-  });
+  const [formData, setFormData] = useState(() =>
+    getInitialFormData(editingReading),
+  );
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -38,20 +53,60 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
       ...prev,
       [name]: value,
     }));
+
+    setError("");
+    setSuccess("");
+  };
+
+  // NEW: Frontend validation
+  const validateForm = () => {
+    if (String(formData.glucose_value).trim() === "") {
+      return "Please enter a glucose value.";
+    }
+
+    const value = Number(formData.glucose_value);
+
+    if (!Number.isInteger(value) || value < 40 || value > 600) {
+      return "Value must be a whole number between 40 and 600 mg/dL.";
+    }
+
+    if (!formData.reading_date) {
+      return "Please select a date.";
+    }
+
+    if (formData.reading_date > getToday()) {
+      return "Date cannot be in the future.";
+    }
+
+    if (!VALID_SLOTS.includes(formData.slot)) {
+      return "Please select a measurement slot.";
+    }
+
+    return null;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setLoading(true);
     setError("");
     setSuccess("");
 
+    // NEW: Validate before calling the API
+    const validationError = validateForm();
+
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setLoading(true);
+
     try {
+      // NEW: Match the updated backend fields
       const readingData = {
         glucose_value: Number(formData.glucose_value),
-        unit: formData.unit,
-        measured_at: new Date(formData.measured_at).toISOString(),
+        reading_date: formData.reading_date,
+        slot: formData.slot,
       };
 
       if (editingReading) {
@@ -62,11 +117,7 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
         setSuccess("Reading added successfully");
       }
 
-      setFormData({
-        glucose_value: "",
-        unit: "mg/dL",
-        measured_at: "",
-      });
+      setFormData(getInitialFormData(null));
 
       onReadingAdded?.();
     } catch (error) {
@@ -76,7 +127,6 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
     }
   };
 
-  // NEW: Reusable input styling
   const inputClass =
     "w-full min-w-0 border border-app-border rounded-xl px-4 py-3 text-sm bg-white outline-none focus:border-primary focus:ring-2 focus:ring-primary-light transition";
 
@@ -121,14 +171,14 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         {/* Glucose value */}
         <div>
           <label
             htmlFor="glucose_value"
             className="block text-sm font-medium mb-2"
           >
-            Glucose Value
+            Glucose Value (mg/dL)
           </label>
 
           <input
@@ -137,58 +187,76 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
             name="glucose_value"
             value={formData.glucose_value}
             onChange={handleChange}
-            min="0.01"
-            max="9999.99"
-            step="0.01"
+            min="40"
+            max="600"
+            step="1"
             placeholder="Enter glucose value"
             className={inputClass}
+            disabled={loading}
             required
           />
+
+          <p className="text-xs text-app-muted mt-2">
+            Enter a whole number between 40 and 600 mg/dL.
+          </p>
         </div>
 
-        {/* Measurement unit */}
-        <div>
-          <label htmlFor="unit" className="block text-sm font-medium mb-2">
-            Measurement Unit
-          </label>
-
-          <select
-            id="unit"
-            name="unit"
-            value={formData.unit}
-            onChange={handleChange}
-            className={inputClass}
-          >
-            <option value="mg/dL">mg/dL</option>
-            <option value="mmol/L">mmol/L</option>
-          </select>
-        </div>
-
-        {/* Measurement date */}
+        {/* NEW: Measurement date */}
         <div>
           <label
-            htmlFor="measured_at"
+            htmlFor="reading_date"
             className="block text-sm font-medium mb-2"
           >
-            Measurement Date and Time
+            Measurement Date
           </label>
 
           <input
-            id="measured_at"
-            type="datetime-local"
-            name="measured_at"
-            value={formData.measured_at}
+            id="reading_date"
+            type="date"
+            name="reading_date"
+            value={formData.reading_date}
             onChange={handleChange}
+            max={getToday()}
             className={inputClass}
+            disabled={loading}
             required
           />
+        </div>
+
+        {/* NEW: Measurement slot */}
+        <div>
+          <label htmlFor="slot" className="block text-sm font-medium mb-2">
+            Measurement Slot
+          </label>
+
+          <select
+            id="slot"
+            name="slot"
+            value={formData.slot}
+            onChange={handleChange}
+            className={inputClass}
+            disabled={loading}
+            required
+          >
+            <option value="">Select a measurement slot</option>
+
+            {VALID_SLOTS.map((slot) => (
+              <option key={slot} value={slot}>
+                {slot}
+              </option>
+            ))}
+          </select>
+
+          <p className="text-xs text-app-muted mt-2">
+            Only one reading per slot per day is allowed.
+          </p>
         </div>
 
         {/* Submit button */}
         <button
           type="submit"
           disabled={loading}
-          className="w-full flex items-center justify-center gap-2 bg-primary-dark hover:bg-teal-800 text-white font-medium rounded-xl px-4 py-3 transition"
+          className="w-full flex items-center justify-center gap-2 bg-primary-dark hover:bg-teal-800 text-white font-medium rounded-xl px-4 py-3 transition disabled:opacity-50"
         >
           {editingReading ? <Save size={18} /> : <PlusCircle size={18} />}
 

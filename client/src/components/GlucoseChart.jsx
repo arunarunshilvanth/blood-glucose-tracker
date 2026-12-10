@@ -9,16 +9,40 @@ import {
 } from "recharts";
 
 import { Activity } from "lucide-react";
-import { normalizeGlucose } from "../utils/glucoseAnalytics";
+
+// NEW: Correct measurement slot order
+const SLOT_ORDER = [
+  "Morning (fasting)",
+  "After breakfast",
+  "After lunch",
+  "After dinner",
+];
+
+function formatDate(date) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
 
 function GlucoseChart({ readings }) {
+  // NEW: Sort readings by date and measurement slot
   const chartData = [...readings]
-    .sort((a, b) => new Date(a.measured_at) - new Date(b.measured_at))
+    .sort((a, b) => {
+      const dateComparison = a.reading_date.localeCompare(b.reading_date);
+
+      if (dateComparison !== 0) {
+        return dateComparison;
+      }
+
+      return SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
+    })
     .map((reading) => ({
-      timestamp: new Date(reading.measured_at).getTime(),
-      glucose: Number(
-        normalizeGlucose(reading.glucose_value, reading.unit).toFixed(2),
-      ),
+      date: formatDate(reading.reading_date),
+      slot: reading.slot,
+      glucose: Number(reading.glucose_value),
+      label: `${formatDate(reading.reading_date)} - ${reading.slot}`,
     }));
 
   return (
@@ -35,7 +59,7 @@ function GlucoseChart({ readings }) {
           </h2>
 
           <p className="text-sm text-app-muted">
-            Glucose measurements over time
+            Glucose measurements for the selected report
           </p>
         </div>
       </div>
@@ -47,7 +71,7 @@ function GlucoseChart({ readings }) {
           <p>No readings available</p>
 
           <p className="text-sm text-center">
-            Add a blood sugar reading to view your chart.
+            Add a reading or select another report date.
           </p>
         </div>
       ) : (
@@ -67,17 +91,10 @@ function GlucoseChart({ readings }) {
               vertical={false}
             />
 
+            {/* NEW: Display calendar dates */}
             <XAxis
-              dataKey="timestamp"
-              type="number"
-              scale="time"
-              domain={["dataMin", "dataMax"]}
-              tickFormatter={(value) =>
-                new Date(value).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                })
-              }
+              dataKey="label"
+              tickFormatter={(value) => value.split(" - ")[0]}
               tick={{ fontSize: 12, fill: "#64748b" }}
               axisLine={false}
               tickLine={false}
@@ -92,10 +109,8 @@ function GlucoseChart({ readings }) {
               domain={[0, "auto"]}
             />
 
+            {/* NEW: Show date and slot in tooltip */}
             <Tooltip
-              labelFormatter={(value) =>
-                new Date(value).toLocaleString("en-IN")
-              }
               formatter={(value) => [`${value} mg/dL`, "Glucose"]}
               contentStyle={{
                 backgroundColor: "#ffffff",
