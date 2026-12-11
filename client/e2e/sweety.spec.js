@@ -436,3 +436,35 @@ test("Verify registration, validation, CRUD and persistence", async ({
 
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test("Redirect to login when authentication becomes invalid", async ({
+  page,
+  context,
+}) => {
+  await login(page, DEMO_EMAIL, DEMO_PASSWORD);
+
+  await context.clearCookies();
+
+  const unauthorizedResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/readings") &&
+      response.status() === 401
+  );
+
+  await page.evaluate(async () => {
+    const { getReadings } = await import(
+      "/src/services/readingsApi.js"
+    );
+
+    try {
+      await getReadings();
+    } catch {
+      // Expected unauthorized response.
+    }
+  });
+
+  await unauthorizedResponse;
+
+  await expect(page).toHaveURL(/\/login$/);
+});
+

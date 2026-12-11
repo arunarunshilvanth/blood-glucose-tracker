@@ -9,6 +9,10 @@ const request = async (endpoint, options = {}) => {
         }
     });
 
+    if (response.status === 401 && endpoint === "/me") {
+        window.dispatchEvent(new Event("session-expired"));
+    }
+
     const data = await response.json();
 
     if (!response.ok) {

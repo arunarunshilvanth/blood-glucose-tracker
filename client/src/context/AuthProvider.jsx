@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-// import AuthContext from "./authContext";
+
 
 import AuthContext from "./authContext.js";
 
@@ -23,6 +23,18 @@ export function AuthProvider({ children }) {
     };
 
     checkAuth();
+  }, []);
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null);
+    };
+
+    window.addEventListener("session-expired", handleSessionExpired);
+
+    return () => {
+      window.removeEventListener("session-expired", handleSessionExpired);
+    };
   }, []);
 
   const login = async (credentials) => {
