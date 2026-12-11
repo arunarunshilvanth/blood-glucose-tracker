@@ -133,8 +133,8 @@ The following instructions use PowerShell on Windows.
 Clone this repository using the GitHub repository URL and open the project directory.
 
 ```powershell
-git clone <repository-url>
-cd Sweety
+git clone https://github.com/arunarunshilvanth/blood-glucose-tracker.git
+cd blood-glucose-tracker
 ```
 
 ### 2. Configure environment variables
@@ -430,4 +430,5 @@ Adjust dates and expected values for a different seed dataset.
 
 ### Edit Reading
 ![Edit Reading](client/screenshots/06-edit-reading.png)
+
 
