@@ -291,3 +291,59 @@ test("Single reading produces correct statistics", () => {
   assert.equal(stats.highest, 100);
   assert.equal(stats.lowest, 100);
 });
+
+test("October 15 daily report", () => {
+  assert.deepEqual(
+    getReportDateRange("daily", "2026-10-15"),
+    { startDate: "2026-10-15", endDate: "2026-10-15" }
+  );
+});
+
+test("October 15 month-to-date report", () => {
+  assert.deepEqual(
+    getReportDateRange("mtd", "2026-10-15"),
+    { startDate: "2026-10-01", endDate: "2026-10-15" }
+  );
+});
+
+test("October report selects September", () => {
+  assert.deepEqual(
+    getReportDateRange("monthly", "2026-10-15"),
+    { startDate: "2026-09-01", endDate: "2026-09-30" }
+  );
+});
+
+test("MTD on first day includes only that day", () => {
+  assert.deepEqual(
+    getReportDateRange("mtd", "2026-12-01"),
+    { startDate: "2026-12-01", endDate: "2026-12-01" }
+  );
+});
+
+test("March 31 selects complete February", () => {
+  assert.deepEqual(
+    getReportDateRange("monthly", "2026-03-31"),
+    { startDate: "2026-02-01", endDate: "2026-02-28" }
+  );
+});
+
+test("January 2026 selects December 2025", () => {
+  assert.deepEqual(
+    getReportDateRange("monthly", "2026-01-15"),
+    { startDate: "2025-12-01", endDate: "2025-12-31" }
+  );
+});
+
+test("Empty MTD report", () => {
+  assert.deepEqual(
+    filterReadingsByDate(readings, "mtd", "2025-01-15"),
+    []
+  );
+});
+
+test("Empty monthly report", () => {
+  assert.deepEqual(
+    filterReadingsByDate(readings, "monthly", "2025-01-15"),
+    []
+  );
+});

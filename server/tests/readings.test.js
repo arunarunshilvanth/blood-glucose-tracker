@@ -426,6 +426,107 @@ describe("Update readings", () => {
   });
 });
 
+describe("Additional validation and concurrency", () => {
+  test.each([
+    [{ glucose_value: null }, "Please enter a glucose value."],
+    [{ glucose_value: "   " }, "Please enter a glucose value."],
+    [{ glucose_value: 39 }, "Value must be between 40 and 600 mg/dl."],
+    [{ glucose_value: 601 }, "Value must be between 40 and 600 mg/dl."],
+    [{ glucose_value: 100.5 }, "Value must be between 40 and 600 mg/dl."],
+    [{ glucose_value: "1e2" }, "Value must be between 40 and 600 mg/dl."],
+    [{ reading_date: tomorrow }, "Date cannot be in the future."],
+    [{ reading_date: "2026-02-30" }, "Please select a valid date."],
+    [{ slot: "Midnight" }, "Please select a valid measurement slot."],
+  ])("Reject invalid update %j", async (fields, message) => {
+    await agent
+      .put(`/api/readings/${readingId}`)
+      .send({ ...validReading, ...fields })
+      .expect(400)
+      .expect({ message });
+  });
+
+  test("Reject duplicate slot before daily limit", async () => {
+    const payload = {
+      ...validReading,
+      reading_date: "2026-01-01",
+      slot: "After lunch"
+    };
+
+    const created = await agent
+      .post("/api/readings")
+      .send(payload)
+      .expect(201);
+
+    try {
+      await agent
+        .post("/api/readings")
+        .send(payload)
+        .expect(409)
+        .expect({
+          message: "You already have an After lunch reading for this date."
+        });
+    } finally {
+      await agent
+        .delete(`/api/readings/${created.body.reading.id}`)
+        .expect(200);
+    }
+  });
+
+  test("Reject moving a reading to a full date", async () => {
+    const created = await agent
+      .post("/api/readings")
+      .send({
+        ...validReading,
+        reading_date: "2026-01-02"
+      })
+      .expect(201);
+
+    try {
+      await agent
+        .put(`/api/readings/${created.body.reading.id}`)
+        .send(validReading)
+        .expect(409)
+        .expect({
+          message: "You can add only 4 readings per day."
+        });
+    } finally {
+      await agent
+        .delete(`/api/readings/${created.body.reading.id}`)
+        .expect(200);
+    }
+  });
+
+  test("Concurrent duplicate requests save only one reading", async () => {
+    const payload = {
+      ...validReading,
+      reading_date: "2026-01-03"
+    };
+
+    const responses = await Promise.all([
+      agent.post("/api/readings").send(payload),
+      agent.post("/api/readings").send(payload)
+    ]);
+
+    const saved = await agent.get("/api/readings").expect(200);
+    const matching = saved.body.readings.filter(
+      (item) => item.reading_date === payload.reading_date
+    );
+
+    try {
+      expect(responses.map(r => r.status).sort())
+        .toEqual([201, 409]);
+
+      expect(matching).toHaveLength(1);
+    } finally {
+      for (const reading of matching) {
+        await agent
+          .delete(`/api/readings/${reading.id}`)
+          .expect(200);
+      }
+    }
+  });
+});
+
 describe("User data isolation", () => {
   test("Second user cannot view first user's readings", async () => {
     const response = await secondAgent

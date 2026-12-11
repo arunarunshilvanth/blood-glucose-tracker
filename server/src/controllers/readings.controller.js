@@ -109,7 +109,7 @@ const handleReadingError = async (error, res, slot, userId, readingDate, reading
     }
 
     return res.status(409).json({
-      message: `You already have a ${slot} reading for this date.`,
+      message: `You already have ${slot.startsWith("After") ? "an" : "a"} ${slot} reading for this date.`,
     });
   }
 
