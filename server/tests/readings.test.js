@@ -365,7 +365,10 @@ describe("Create readings and validation", () => {
         glucose_value: 150,
         slot: slots[3],
       })
-      .expect(409);
+      .expect(409)
+      .expect({
+        message: "You can add only 4 readings per day.",
+      });
   });
 
   test("Retrieve exactly four saved readings", async () => {

@@ -66,8 +66,8 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
 
     const value = Number(formData.glucose_value);
 
-    if (!Number.isInteger(value) || value < 40 || value > 600) {
-      return "Value must be a whole number between 40 and 600 mg/dL.";
+    if (!/^\d+$/.test(String(formData.glucose_value)) || !Number.isInteger(value) || value < 40 || value > 600) {
+      return "Value must be between 40 and 600 mg/dl.";
     }
 
     if (!formData.reading_date) {
@@ -183,13 +183,13 @@ function ReadingForm({ onReadingAdded, editingReading, onCancelEdit }) {
 
           <input
             id="glucose_value"
-            type="number"
+            type="text" inputMode="numeric"
             name="glucose_value"
             value={formData.glucose_value}
             onChange={handleChange}
-            min="40"
-            max="600"
-            step="1"
+
+
+
             placeholder="Enter glucose value"
             className={inputClass}
             disabled={loading}

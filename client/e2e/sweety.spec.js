@@ -298,7 +298,7 @@ test("Verify registration, validation, CRUD and persistence", async ({
   );
 
   // Invalid values
-  for (const value of [39, 601, 120.5]) {
+  for (const value of [39, 601, 120.5, -100, "abc", "1e2", "100abc"]) {
     await fillReading(
       page,
       value,
@@ -309,7 +309,7 @@ test("Verify registration, validation, CRUD and persistence", async ({
     await addButton.click();
 
     await expect(page.getByRole("alert")).toContainText(
-      "Value must be a whole number between 40 and 600 mg/dL."
+      "Value must be between 40 and 600 mg/dl."
     );
   }
 

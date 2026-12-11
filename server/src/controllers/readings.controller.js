@@ -27,7 +27,7 @@ const validateReading = (body) => {
   if (
     glucose_value === undefined ||
     glucose_value === null ||
-    glucose_value === ""
+    (typeof glucose_value === "string" && glucose_value.trim() === "")
   ) {
     return "Please enter a glucose value.";
   }
@@ -38,7 +38,7 @@ const validateReading = (body) => {
     glucose_value < 40 ||
     glucose_value > 600
   ) {
-    return "Value must be a whole number between 40 and 600 mg/dL.";
+    return "Value must be between 40 and 600 mg/dl.";
   }
 
   // Validate date format
@@ -83,12 +83,31 @@ const isValidId = (id) => {
 };
 
 // Handle database errors
-const handleReadingError = (error, res, slot) => {
+const handleReadingError = async (error, res, slot, userId, readingDate, readingId = null) => {
   // PostgreSQL unique constraint violation
   if (
     error.code === "23505" &&
     error.constraint === "unique_daily_slot"
   ) {
+    try {
+      const result = await pool.query(
+        `SELECT COUNT(*)::int AS count
+         FROM readings
+         WHERE user_id = $1
+           AND reading_date = $2
+           AND ($3::integer IS NULL OR id <> $3::integer)`,
+        [userId, readingDate, readingId]
+      );
+
+      if (result.rows[0].count >= 4) {
+        return res.status(409).json({
+          message: "You can add only 4 readings per day.",
+        });
+      }
+    } catch (countError) {
+      console.error("Reading count error:", countError.code);
+    }
+
     return res.status(409).json({
       message: `You already have a ${slot} reading for this date.`,
     });
@@ -133,7 +152,7 @@ const createReading = async (req, res) => {
     });
 
   } catch (error) {
-    return handleReadingError(error, res, req.body?.slot);
+    return handleReadingError(error, res, req.body?.slot, req.user.userId, req.body?.reading_date, req.params.id ?? null);
   }
 };
 
@@ -217,7 +236,7 @@ const updateReading = async (req, res) => {
     });
 
   } catch (error) {
-    return handleReadingError(error, res, req.body?.slot);
+    return handleReadingError(error, res, req.body?.slot, req.user.userId, req.body?.reading_date, req.params.id ?? null);
   }
 };
 
