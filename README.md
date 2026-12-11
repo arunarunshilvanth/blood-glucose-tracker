@@ -325,10 +325,14 @@ Together with the four permitted slots, this enforces a maximum of four readings
 - User-specific database queries for reading operations.
 - Environment-based secret management.
 - Restricted local development CORS configuration.
+- Automatic login redirection when protected requests return HTTP 401.
+- Central JSON API error handling and request body size limits.
+- Safe handling of unexpected non-JSON API responses.
+- Concurrent duplicate-reading prevention through database constraints.
 
 ## Automated Testing
 
-The application has 76 passing automated tests from the local development test run.
+The application has 117 passing automated tests from the local development test run.
 
 ### Backend Integration Tests
 
@@ -349,7 +353,10 @@ npm test -- --runInBand --verbose
 | User data isolation | 5 |
 | Delete operations | 3 |
 | Logout | 2 |
-| **Total** | **57** |
+| Additional validation and concurrency | 12 |
+| JWT security | 15 |
+| Central API error handling | 3 |
+| **Total** | **87** |
 
 Backend tests use the real Express application and PostgreSQL database. Temporary test accounts are created and cleaned up after execution.
 
@@ -358,7 +365,7 @@ Backend tests use the real Express application and PostgreSQL database. Temporar
 From the client directory:
 
 ```powershell
-node --test tests/glucoseAnalytics.test.js
+node --test tests/glucoseAnalytics.test.js tests/timezone.test.js
 ```
 
 | Category                     | Passed |
@@ -368,7 +375,9 @@ node --test tests/glucoseAnalytics.test.js
 | Monthly reports              |      3 |
 | Calendar edge cases          |      3 |
 | Empty reports and statistics |      4 |
-| **Total**                    | **17** |
+| Additional report boundary tests | 8 |
+| IST midnight tests | 2 |
+| **Total** | **27** |
 
 These tests verify report calculations, date boundaries, leap years, empty datasets and average rounding.
 
@@ -376,10 +385,10 @@ These tests verify report calculations, date boundaries, leap years, empty datas
 
 | Test type             | Passed | Failed |
 | --------------------- | -----: | -----: |
-| Backend integration   |     57 |      0 |
-| Frontend report logic |     17 |      0 |
-| Browser end-to-end    |      2 |      0 |
-| **Total**             | **76** |  **0** |
+| Backend integration   |     87 |      0 |
+| Frontend report logic |     27 |      0 |
+| Browser end-to-end    |      3 |      0 |
+| **Total**             | **117** | **0** |
 
 Frontend logic tests do not replace browser-based end-to-end testing.
 
@@ -406,7 +415,7 @@ npx playwright install chromium
 npx playwright test e2e/sweety.spec.js --headed --workers=1 --reporter=list
 ```
 
-Results: 2 browser scenarios passed.
+Results: 3 browser scenarios passed, including redirection when authentication becomes invalid.
 
 The browser tests require the seeded demo account for login verification.
 
@@ -464,7 +473,7 @@ The committed application screenshots are preserved separately.
 
 - Add pagination for large reading histories.
 - Introduce a separate database for automated integration tests.
-- Improve session expiration handling and authentication rate limiting.
+- Add proactive session expiry detection and authentication rate limiting.
 - Add configurable frontend and backend URLs.
 - Expand accessibility and cross-browser testing.
 - Add continuous integration to automatically run tests and builds.
