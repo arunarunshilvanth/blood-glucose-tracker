@@ -10,7 +10,7 @@ const DEMO_PASSWORD = "SweetyDemo123!";
 
 const REPORT_DATE = "2026-12-11";
 
-const SCREENSHOT_DIR = "screenshots";
+const SCREENSHOT_DIR = "test-results/screenshots";
 
 mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
@@ -82,6 +82,64 @@ test("Verify demo login, all reports and reading history", async ({
 
   await expect(
     page.getByText("Sweety Demo User", { exact: true })
+  ).toBeVisible();
+
+  // Verify demo login, then use an independent report test account.
+  await page.getByRole("button", { name: "Logout" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  const email = `report-test-${randomUUID()}@example.com`;
+  const password = "BrowserTest123!";
+  const apiUrl = "http://localhost:5000/api";
+
+  const registration = await page.request.post(
+    `${apiUrl}/auth/register`,
+    {
+      data: {
+        name: "Report Test User",
+        email,
+        password,
+      },
+    }
+  );
+
+  expect(registration.status()).toBe(201);
+
+  await login(page, email, password);
+
+  const fixtures = [
+    [REPORT_DATE, "Morning (fasting)", 100],
+    [REPORT_DATE, "After breakfast", 150],
+    [REPORT_DATE, "After lunch", 140],
+    [REPORT_DATE, "After dinner", 124],
+    ["2026-12-01", "Morning (fasting)", 95],
+    ["2026-12-01", "After lunch", 145],
+    ["2026-11-01", "Morning (fasting)", 90],
+    ["2026-11-15", "After lunch", 130],
+    ["2026-11-30", "After dinner", 170],
+  ];
+
+  for (const [date, slot, value] of fixtures) {
+    const response = await page.request.post(
+      `${apiUrl}/readings`,
+      {
+        data: {
+          glucose_value: value,
+          reading_date: date,
+          slot,
+        },
+      }
+    );
+
+    expect(response.status()).toBe(201);
+  }
+
+  await page.reload();
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Glucose Report Summary",
+    })
   ).toBeVisible();
 
   // Daily report

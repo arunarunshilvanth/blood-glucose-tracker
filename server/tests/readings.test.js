@@ -1,6 +1,6 @@
-
 const request = require("supertest");
 const { randomUUID } = require("crypto");
+const bcrypt = require("bcrypt");
 const app = require("../src/app");
 const pool = require("../src/config/db");
 
@@ -17,6 +17,12 @@ const testUser = {
 const secondUser = {
   name: "Second Test User",
   email: `second-${runId}@example.com`,
+  password: "TestPassword123!",
+};
+
+const validationUser = {
+  name: "Validation Test User",
+  email: `validation-${runId}@example.com`,
   password: "TestPassword123!",
 };
 
@@ -78,10 +84,14 @@ beforeAll(async () => {
     .expect(200);
 });
 
-// Clean up only users created by this test suite.
+// Clean up only accounts created by this test suite.
 afterAll(async () => {
   try {
-    const emails = [testUser.email, secondUser.email];
+    const emails = [
+      testUser.email,
+      secondUser.email,
+      validationUser.email,
+    ];
 
     await pool.query(
       `DELETE FROM readings
@@ -129,6 +139,105 @@ describe("Authentication", () => {
   });
 });
 
+describe("Registration and authentication validation", () => {
+  test.each([
+    ["missing name", { name: undefined }],
+    ["whitespace-only name", { name: "   " }],
+    ["missing email", { email: undefined }],
+    ["invalid email format", { email: "invalid-email" }],
+    ["name exceeding 100 characters", {
+      name: "A".repeat(101),
+    }],
+    ["email exceeding 255 characters", {
+      email: `${"a".repeat(250)}@example.com`,
+    }],
+    ["missing password", { password: undefined }],
+    ["whitespace-only password", {
+      password: "        ",
+    }],
+    ["password shorter than eight characters", {
+      password: "Short1",
+    }],
+    ["password exceeding 72 bytes", {
+      password: "A".repeat(73),
+    }],
+  ])("Reject %s", async (_, invalidFields) => {
+    const response = await request(app)
+      .post("/api/auth/register")
+      .send({
+        ...validationUser,
+        ...invalidFields,
+      })
+      .expect(400);
+
+    expect(typeof response.body.message).toBe("string");
+    expect(response.body.message.length).toBeGreaterThan(0);
+  });
+
+  test("Reject duplicate email registration", async () => {
+    await request(app)
+      .post("/api/auth/register")
+      .send({
+        ...testUser,
+        email: testUser.email.toUpperCase(),
+      })
+      .expect(409);
+  });
+
+  test("Normalise name and email during registration", async () => {
+    const response = await request(app)
+      .post("/api/auth/register")
+      .send({
+        ...validationUser,
+        name: `  ${validationUser.name}  `,
+        email: `  ${validationUser.email.toUpperCase()}  `,
+      })
+      .expect(201);
+
+    expect(response.body.user.name).toBe(
+      validationUser.name
+    );
+
+    expect(response.body.user.email).toBe(
+      validationUser.email
+    );
+
+    expect(response.body.user).not.toHaveProperty(
+      "password_hash"
+    );
+  });
+
+  test("Store a bcrypt hash instead of plaintext password", async () => {
+    const result = await pool.query(
+      "SELECT password_hash FROM users WHERE email = $1",
+      [testUser.email]
+    );
+
+    expect(result.rows).toHaveLength(1);
+
+    const passwordHash = result.rows[0].password_hash;
+
+    expect(passwordHash).not.toBe(testUser.password);
+
+    const matches = await bcrypt.compare(
+      testUser.password,
+      passwordHash
+    );
+
+    expect(matches).toBe(true);
+  });
+
+  test("Reject invalid email format during login", async () => {
+    await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: "invalid-email",
+        password: testUser.password,
+      })
+      .expect(400);
+  });
+});
+
 describe("Create readings and validation", () => {
   test.each([
     ["missing glucose value", undefined],
@@ -138,6 +247,13 @@ describe("Create readings and validation", () => {
     ["decimal glucose value", 120.5],
     ["non-numeric value", "abc"],
     ["null glucose value", null],
+    ["negative glucose value", -100],
+    ["zero glucose value", 0],
+    ["boolean glucose value", true],
+    ["array glucose value", [100]],
+    ["object glucose value", { value: 100 }],
+    ["numeric string glucose value", "100"],
+    ["whitespace glucose value", "   "],
   ])("Reject %s", async (_, value) => {
     await agent
       .post("/api/readings")

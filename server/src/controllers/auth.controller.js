@@ -1,45 +1,76 @@
-
 const bcrypt = require("bcrypt");
 const pool = require("../config/db");
 const jwt = require("jsonwebtoken");
 
-// ==========================================
-// 1. REGISTER USER
-// ==========================================
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/"
+};
+
+// Register a new user
 const register = async (req, res) => {
     try {
         const { name, email, password } = req.body || {};
 
-        // Validate user information
-        if (
-            typeof name !== "string" || !name.trim() ||
-            typeof email !== "string" || !email.trim() ||
-            typeof password !== "string" || !password
-        ) {
+        if (typeof name !== "string" || !name.trim()) {
             return res.status(400).json({
-                message: "All fields are required"
+                message: "Please enter your name."
+            });
+        }
+
+        if (typeof email !== "string" || !email.trim()) {
+            return res.status(400).json({
+                message: "Please enter your email address."
+            });
+        }
+
+        if (typeof password !== "string" || !password.trim()) {
+            return res.status(400).json({
+                message: "Please enter your password."
+            });
+        }
+
+        const normalizedName = name.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+
+        if ([...normalizedName].length > 100) {
+            return res.status(400).json({
+                message: "Name must not exceed 100 characters."
             });
         }
 
         if (
-            password.length < 8 ||
-            Buffer.byteLength(password, "utf8") > 72
+            normalizedEmail.length > 255 ||
+            !EMAIL_PATTERN.test(normalizedEmail)
         ) {
             return res.status(400).json({
-                message: "Invalid password length"
+                message: "Please enter a valid email address."
             });
         }
 
-        // Hash the password
+        if (password.length < 8) {
+            return res.status(400).json({
+                message: "Password must contain at least 8 characters."
+            });
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                message: "Password must not exceed 72 bytes."
+            });
+        }
+
         const passwordHash = await bcrypt.hash(password, 12);
 
-        // Store the user in PostgreSQL
         const result = await pool.query(
             `INSERT INTO users (name, email, password_hash)
              VALUES ($1, $2, $3)
              RETURNING id, name, email, created_at`,
-            [name.trim(), email.trim().toLowerCase(), passwordHash]
+            [normalizedName, normalizedEmail, passwordHash]
         );
 
         return res.status(201).json({
@@ -48,7 +79,6 @@ const register = async (req, res) => {
         });
 
     } catch (error) {
-        // Handle duplicate email
         if (error.code === "23505") {
             return res.status(409).json({
                 message: "Email already registered"
@@ -63,31 +93,44 @@ const register = async (req, res) => {
     }
 };
 
-// ==========================================
-// 2. LOGIN USER
-// ==========================================
-
+// Authenticate an existing user
 const login = async (req, res) => {
     try {
         const { email, password } = req.body || {};
 
-        // Validate credentials
         if (
             typeof email !== "string" ||
             !email.trim() ||
             typeof password !== "string" ||
-            !password ||
-            Buffer.byteLength(password, "utf8") > 72
+            !password.trim()
         ) {
             return res.status(400).json({
                 message: "Valid email and password are required"
             });
         }
 
-        // Find user by email
+        const normalizedEmail = email.trim().toLowerCase();
+
+        if (
+            normalizedEmail.length > 255 ||
+            !EMAIL_PATTERN.test(normalizedEmail)
+        ) {
+            return res.status(400).json({
+                message: "Please enter a valid email address."
+            });
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                message: "Invalid password length"
+            });
+        }
+
         const result = await pool.query(
-            "SELECT * FROM users WHERE email = $1",
-            [email.trim().toLowerCase()]
+            `SELECT id, name, email, password_hash
+             FROM users
+             WHERE email = $1`,
+            [normalizedEmail]
         );
 
         const user = result.rows[0];
@@ -98,7 +141,6 @@ const login = async (req, res) => {
             });
         }
 
-        // Compare passwords
         const isMatch = await bcrypt.compare(
             password,
             user.password_hash
@@ -110,18 +152,17 @@ const login = async (req, res) => {
             });
         }
 
-        // Generate JWT token
         const token = jwt.sign(
             { userId: user.id },
             process.env.JWT_SECRET,
-            { algorithm: "HS256", expiresIn: "1h" }
+            {
+                algorithm: "HS256",
+                expiresIn: "1h"
+            }
         );
 
-        // Store JWT inside an HTTP-only cookie
         res.cookie("token", token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
+            ...cookieOptions,
             maxAge: 60 * 60 * 1000
         });
 
@@ -143,18 +184,15 @@ const login = async (req, res) => {
     }
 };
 
-// ==========================================
-// 3. GET CURRENT USER PROFILE (NEW)
-// ==========================================
-
+// Retrieve the authenticated user's profile
 const getMe = async (req, res) => {
     try {
-        // Get user ID from authentication middleware
         const userId = req.user.userId;
 
-        // Find the user in PostgreSQL
         const result = await pool.query(
-            "SELECT id, name, email, created_at FROM users WHERE id = $1",
+            `SELECT id, name, email, created_at
+             FROM users
+             WHERE id = $1`,
             [userId]
         );
 
@@ -164,7 +202,6 @@ const getMe = async (req, res) => {
             });
         }
 
-        // Return current user information
         return res.status(200).json({
             user: result.rows[0]
         });
@@ -178,21 +215,13 @@ const getMe = async (req, res) => {
     }
 };
 
+// Clear the authentication cookie
 const logout = (req, res) => {
-    res.clearCookie("token", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax"
-    });
+    res.clearCookie("token", cookieOptions);
 
     return res.status(200).json({
         message: "Logout successful"
     });
 };
-
-
-// ==========================================
-// EXPORT ALL CONTROLLERS
-// ==========================================
 
 module.exports = { register, login, getMe, logout };

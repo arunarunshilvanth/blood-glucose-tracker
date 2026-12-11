@@ -328,7 +328,7 @@ Together with the four permitted slots, this enforces a maximum of four readings
 
 ## Automated Testing
 
-The application has 55 passing automated tests from the local development test run.
+The application has 76 passing automated tests from the local development test run.
 
 ### Backend Integration Tests
 
@@ -340,15 +340,16 @@ From the server directory:
 npm test -- --runInBand --verbose
 ```
 
-| Category                | Passed |
-| ----------------------- | -----: |
-| Authentication          |      4 |
-| Creation and validation |     18 |
-| Update operations       |      4 |
-| User data isolation     |      5 |
-| Delete operations       |      3 |
-| Logout                  |      2 |
-| **Total**               | **36** |
+| Test category | Passed |
+| --- | ---: |
+| Authentication | 4 |
+| Registration and authentication validation | 14 |
+| Create readings and validation | 25 |
+| Update readings | 4 |
+| User data isolation | 5 |
+| Delete operations | 3 |
+| Logout | 2 |
+| **Total** | **57** |
 
 Backend tests use the real Express application and PostgreSQL database. Temporary test accounts are created and cleaned up after execution.
 
@@ -375,10 +376,10 @@ These tests verify report calculations, date boundaries, leap years, empty datas
 
 | Test type             | Passed | Failed |
 | --------------------- | -----: | -----: |
-| Backend integration   |     36 |      0 |
+| Backend integration   |     57 |      0 |
 | Frontend report logic |     17 |      0 |
-| Browser end-to-end | 2 | 0 |
-| **Total** | **55** | **0** |
+| Browser end-to-end    |      2 |      0 |
+| **Total**             | **76** |  **0** |
 
 Frontend logic tests do not replace browser-based end-to-end testing.
 
@@ -388,9 +389,8 @@ From the client directory:
 
 ```powershell
 npm run lint
-npm
+npm run build
 ```
-
 
 ## Browser End-to-End Testing
 
@@ -408,27 +408,76 @@ npx playwright test e2e/sweety.spec.js --headed --workers=1 --reporter=list
 
 Results: 2 browser scenarios passed.
 
-The tests use the December 11, 2026 demo dataset.
-Adjust dates and expected values for a different seed dataset.
+The browser tests require the seeded demo account for login verification.
+
+Report tests create an independent account with fixed historical
+readings, so report assertions do not depend on the demo dataset.
+
+Browser tests create temporary accounts that remain in the local
+development database.
+
+Generated test screenshots are saved under
+client/test-results/screenshots and excluded from Git.
+
+The committed application screenshots are preserved separately.
 
 ## Application Screenshots
 
 ### Daily Report
+
 ![Daily Report](client/screenshots/01-daily-report.png)
 
 ### Month-to-Date Report
+
 ![MTD Report](client/screenshots/02-month-to-date-report.png)
 
 ### Previous Month Report
+
 ![Monthly Report](client/screenshots/03-previous-month-report.png)
 
 ### Empty Report
+
 ![Empty Report](client/screenshots/04-empty-report.png)
 
 ### Validation Error
+
 ![Validation Error](client/screenshots/05-validation-error.png)
 
 ### Edit Reading
+
 ![Edit Reading](client/screenshots/06-edit-reading.png)
 
+## Notes
 
+### Assumptions
+
+- All glucose measurements are recorded in mg/dL.
+- Calendar dates follow the Asia/Kolkata time zone.
+- Each user can record one reading per measurement slot per day.
+- Monthly reports represent the entire previous calendar month.
+- Month-to-date reports include readings through the selected date.
+- Reports are calculated on the frontend using the authenticated user's readings.
+- Docker provides a consistent PostgreSQL development environment.
+- The application is intended for glucose tracking, not medical diagnosis.
+
+### Improvements With More Time
+
+- Add pagination for large reading histories.
+- Introduce a separate database for automated integration tests.
+- Improve session expiration handling and authentication rate limiting.
+- Add configurable frontend and backend URLs.
+- Expand accessibility and cross-browser testing.
+- Add continuous integration to automatically run tests and builds.
+- Optimise frontend bundle size.
+- Add production deployment configuration with HTTPS.
+
+
+
+### Dependency Audit
+
+- Backend production dependencies: 0 reported vulnerabilities.
+- Frontend dependencies: 0 reported vulnerabilities.
+- Backend development dependencies: 19 moderate vulnerabilities
+  associated with Jest, Nodemon and their indirect dependencies.
+- Forced dependency changes were avoided to preserve the tested
+  application configuration.

@@ -4,7 +4,6 @@ import Register from "./pages/Register";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 
-// CHANGE 1: Import ProtectedRoute
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
@@ -15,7 +14,6 @@ function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Login />} />
 
-        {/* CHANGE 2: Protect the dashboard */}
         <Route
           path="/dashboard"
           element={
