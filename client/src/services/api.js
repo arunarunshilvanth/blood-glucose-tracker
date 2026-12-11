@@ -13,7 +13,11 @@ const request = async (endpoint, options = {}) => {
         window.dispatchEvent(new Event("session-expired"));
     }
 
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
+
+  if (!data || typeof data !== "object") {
+    throw new Error("Unexpected server response. Please try again.");
+  }
 
     if (!response.ok) {
         throw new Error(data.message || "Request failed");

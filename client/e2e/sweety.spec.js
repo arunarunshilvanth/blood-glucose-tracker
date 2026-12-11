@@ -467,4 +467,3 @@ test("Redirect to login when authentication becomes invalid", async ({
 
   await expect(page).toHaveURL(/\/login$/);
 });
-
